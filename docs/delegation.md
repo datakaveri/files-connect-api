@@ -126,11 +126,13 @@ The first version uses the two scopes confirmed for this implementation:
 | Initiate, complete or cancel uploads; delete files | `own-asset-management` | Databank belongs to the delegator |
 | Create/poll/update processing jobs | `own-asset-management` | Databank belongs to the delegator |
 | Upload an asset | `own-asset-management` | Stored under the delegator's asset namespace |
-| Download an asset | `data-access` | Asset belongs to the delegator, including when returned roles contain `cos_admin` |
+| Download an asset | `data-access` or `asset-management` | Asset belongs to the delegator. Exception: a delegator with the `cos_admin` role and the `asset-management` scope can download any asset (for example, to review documents on organisation requests) |
 | Fetch the encryption public key | `own-asset-management` | Platform key, when the encryption feature is enabled |
 
 These scope checks apply to delegated requests independently of roles. A `provider` or
-`cos_admin` role in either the JWT or the response does not add permissions. Empty scopes
+`cos_admin` role in either the JWT or the response does not add permissions, with one exception:
+on asset downloads, a returned `cos_admin` role combined with the `asset-management` scope lifts
+the ownership restriction. The actor's own JWT roles never do. Empty scopes
 deny protected operations. A management-only delegation needs `data-access` as well to
 read/download files. A new protected route without an explicit delegated scope mapping
 denies delegated requests by default. Organization/platform scopes are not enabled here.
@@ -203,8 +205,8 @@ reports this dependency failure as HTTP `503`. Obtaining a token with HTTP `200`
 does not prove a gRPC call will be accepted. Verify an actual delegation RPC as well.
 
 The service scope `grpc:controlplane` lets the file server contact the control plane.
-The delegation scopes `data-access` and `own-asset-management` determine what the person
-can do with files. They are separate permissions from separate stages of the request.
+The delegation scopes `data-access`, `own-asset-management` and `asset-management` determine
+what the person can do with files. They are separate permissions from separate stages of the request.
 
 The setup above changes Keycloak and control-plane configuration outside this repository.
 The file server's `.env` and ConfigMap cannot add an audience mapper, default scope or
