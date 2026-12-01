@@ -30,6 +30,8 @@ export interface ResolveDelegationRequest {
 export const DelegationScope = {
   DATA_ACCESS: 'data-access',
   OWN_ASSET_MANAGEMENT: 'own-asset-management',
+  /** Issued to platform admin (cos_admin) delegations; lets them read other users' assets. */
+  ASSET_MANAGEMENT: 'asset-management',
 } as const;
 
 export interface DelegatedIdentity {

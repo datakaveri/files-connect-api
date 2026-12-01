@@ -200,6 +200,47 @@ describe('delegated authentication and scope enforcement', () => {
     expect(assetStorage.getAssetDetails).not.toHaveBeenCalled();
   });
 
+  it("lets a cos_admin delegation with asset-management download another user's asset", async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['cos_admin'],
+      scopes: ['asset-management', 'asset-publish', 'org-management', 'user-management'] });
+    const response = await request(app).post('/assets/download').auth(token(['consumer']), { type: 'bearer' })
+      .set('DID', owner).send({ key: `${actor}/file.pdf` });
+    expect(response.status).toBe(200);
+    expect(assetStorage.getAssetDetails).toHaveBeenCalledWith(`assets/${actor}/file.pdf`);
+  });
+
+  it("does not let asset-management without a cos_admin delegator read another user's asset", async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'],
+      scopes: ['asset-management'] });
+    const response = await request(app).post('/assets/download').auth(token(), { type: 'bearer' })
+      .set('DID', owner).send({ key: `${actor}/file.pdf` });
+    expect(response.status).toBe(403);
+    expect(assetStorage.getAssetDetails).not.toHaveBeenCalled();
+  });
+
+  it('still lets asset-management download the delegator\'s own asset', async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'],
+      scopes: ['asset-management'] });
+    const response = await request(app).post('/assets/download').auth(token(), { type: 'bearer' })
+      .set('DID', owner).send({ key: `${owner}/file.pdf` });
+    expect(response.status).toBe(200);
+  });
+
+  it('denies a cos_admin delegation with neither data-access nor asset-management', async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['cos_admin'],
+      scopes: ['org-management', 'user-management'] });
+    const response = await request(app).post('/assets/download').auth(token(), { type: 'bearer' })
+      .set('DID', owner).send({ key: `${owner}/file.pdf` });
+    expect(response.status).toBe(403);
+    expect(response.body.error.message).toBe('Required delegated scope not found');
+  });
+
+  it("lets a non-delegated cos_admin download another user's asset", async () => {
+    const response = await request(app).post('/assets/download').auth(token(['cos_admin']), { type: 'bearer' })
+      .send({ key: `${owner}/file.pdf` });
+    expect(response.status).toBe(200);
+  });
+
   it('uses the delegator namespace for asset downloads', async () => {
     const response = await request(app).post('/assets/download').auth(token(), { type: 'bearer' })
       .set('DID', owner).send({ key: `${owner}/file.png` });
