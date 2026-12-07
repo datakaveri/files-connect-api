@@ -107,7 +107,7 @@ export function initAssetRoutes(s3Service: StorageServiceInterface) {
     '/download',
     authorize(
       [UserRole.PROVIDER, UserRole.CONSUMER, UserRole.ADMIN],
-      [DelegationScope.DATA_ACCESS, DelegationScope.ASSET_MANAGEMENT],
+      [DelegationScope.DATA_ACCESS, DelegationScope.ASSET_MANAGEMENT, DelegationScope.ORG_MANAGEMENT],
     ),
     validateBody(z.object({
       key: z.string().describe('Asset key'),
@@ -126,10 +126,13 @@ export function initAssetRoutes(s3Service: StorageServiceInterface) {
 
         // Admins may read any asset, e.g. to review documents attached to organisation requests.
         // A delegated request counts as admin only when the delegator is cos_admin and the
-        // delegation grants asset-management; every other caller is limited to its own assets.
+        // delegation grants asset-management or org-management; every other caller is limited
+        // to its own assets.
         const scopes: string[] = res.locals.scopes ?? [];
         const canReadAnyAsset = res.locals.isAdmin === true && (
-          !res.locals.isDelegated || scopes.includes(DelegationScope.ASSET_MANAGEMENT)
+          !res.locals.isDelegated
+          || scopes.includes(DelegationScope.ASSET_MANAGEMENT)
+          || scopes.includes(DelegationScope.ORG_MANAGEMENT)
         );
 
         if (!canReadAnyAsset && res.locals.userId !== key.split('/')[0]) {

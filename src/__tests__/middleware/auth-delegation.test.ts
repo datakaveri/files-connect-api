@@ -226,9 +226,35 @@ describe('delegated authentication and scope enforcement', () => {
     expect(response.status).toBe(200);
   });
 
-  it('denies a cos_admin delegation with neither data-access nor asset-management', async () => {
+  it("lets a cos_admin delegation with org-management download another user's asset", async () => {
     mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['cos_admin'],
       scopes: ['org-management', 'user-management'] });
+    const response = await request(app).post('/assets/download').auth(token(['consumer']), { type: 'bearer' })
+      .set('DID', owner).send({ key: `${actor}/file.pdf` });
+    expect(response.status).toBe(200);
+    expect(assetStorage.getAssetDetails).toHaveBeenCalledWith(`assets/${actor}/file.pdf`);
+  });
+
+  it("does not let org-management without a cos_admin delegator read another user's asset", async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'],
+      scopes: ['org-management'] });
+    const response = await request(app).post('/assets/download').auth(token(['cos_admin']), { type: 'bearer' })
+      .set('DID', owner).send({ key: `${actor}/file.pdf` });
+    expect(response.status).toBe(403);
+    expect(assetStorage.getAssetDetails).not.toHaveBeenCalled();
+  });
+
+  it('still lets org-management download the delegator\'s own asset', async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'],
+      scopes: ['org-management'] });
+    const response = await request(app).post('/assets/download').auth(token(), { type: 'bearer' })
+      .set('DID', owner).send({ key: `${owner}/file.pdf` });
+    expect(response.status).toBe(200);
+  });
+
+  it('denies a cos_admin delegation with none of data-access, asset-management or org-management', async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['cos_admin'],
+      scopes: ['user-management', 'asset-publish'] });
     const response = await request(app).post('/assets/download').auth(token(), { type: 'bearer' })
       .set('DID', owner).send({ key: `${owner}/file.pdf` });
     expect(response.status).toBe(403);

@@ -823,7 +823,7 @@ registry.registerPath({
   path: '/assets/download',
   tags: ['Assets'],
   summary: 'Get a presigned URL for an asset',
-  description: 'Returns a presigned URL for downloading an asset.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`, `cos_admin`\n- Non-admin callers can only download assets under their own user ID; `cos_admin` can download any asset.\n- Delegated requests (`DID` header) need the `data-access` or `asset-management` scope. Only a `cos_admin` delegator with `asset-management` can download other users\' assets; all other delegations are limited to the delegator\'s own assets.',
+  description: 'Returns a presigned URL for downloading an asset.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`, `cos_admin`\n- Non-admin callers can only download assets under their own user ID; `cos_admin` can download any asset.\n- Delegated requests (`DID` header) need the `data-access`, `asset-management` or `org-management` scope. Only a `cos_admin` delegator with `asset-management` or `org-management` can download other users\' assets; all other delegations are limited to the delegator\'s own assets.',
   request: {
     body: {
       content: {
