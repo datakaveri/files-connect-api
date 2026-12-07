@@ -32,6 +32,8 @@ export const DelegationScope = {
   OWN_ASSET_MANAGEMENT: 'own-asset-management',
   /** Issued to platform admin (cos_admin) delegations; lets them read other users' assets. */
   ASSET_MANAGEMENT: 'asset-management',
+  /** Issued to platform admin (cos_admin) delegations; lets them read assets on organisation requests. */
+  ORG_MANAGEMENT: 'org-management',
 } as const;
 
 export interface DelegatedIdentity {
