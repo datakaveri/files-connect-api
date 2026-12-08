@@ -34,7 +34,8 @@ import {
   checkItemAccessWithDatabankAccess,
   checkIsOwner,
   checkDelegatedOwner,
-  checkItemAccessOrDelegatedOwner
+  checkItemAccessOrDelegatedOwner,
+  checkItemAccessWithDatabankAccessOrDelegatedOwner
 } from "../middleware/auth";
 import { validateBody, VALIDATED_BODY } from "../middleware/validation";
 import { asyncHandler } from "../middleware/async-handler";
@@ -145,8 +146,11 @@ databanksRoutes.post(
 databanksRoutes.post(
   `/:databankId/${ApiPaths.DATABANK_FILES}/download`,
   authenticate,
-  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]),
-  checkItemAccessWithDatabankAccess, // Use new middleware 
+  authorize(
+    [UserRole.PROVIDER, UserRole.CONSUMER],
+    [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT],
+  ),
+  checkItemAccessWithDatabankAccessOrDelegatedOwner,
   validateBody(getObjectSchema),
   asyncHandler(async (req: Request, res: Response) => {
     const databankId = req.params.databankId;
@@ -899,8 +903,11 @@ databanksRoutes.get(
 databanksRoutes.get(
   `/:databankId/${ApiPaths.DATABANK_DOWNLOAD}`,
   authenticate,
-  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]),
-  checkItemAccessWithDatabankAccess, // Use new middleware here
+  authorize(
+    [UserRole.PROVIDER, UserRole.CONSUMER],
+    [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT],
+  ),
+  checkItemAccessWithDatabankAccessOrDelegatedOwner,
   asyncHandler(async (req: Request, res: Response) => {
     const databankId = req.params.databankId;
     

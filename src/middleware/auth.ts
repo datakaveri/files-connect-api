@@ -777,17 +777,29 @@ export function checkDelegatedOwner(req: Request, res: Response, next: NextFunct
 }
 
 /**
- * Read check for routes that a delegated manager also needs, such as listing or previewing files after an upload.
- * A delegated request without `data-access` (for example, `own-asset-management` only) must have a
- * delegator who owns the databank. Every other request uses the usual public/ACL check.
+ * Wraps a read check for routes that a delegated manager also needs, such as listing, previewing or
+ * downloading files they uploaded. A delegated request without `data-access` (for example,
+ * `own-asset-management` only) must have a delegator who owns the databank. Every other request
+ * runs the wrapped check.
  */
-export function checkItemAccessOrDelegatedOwner(req: Request, res: Response, next: NextFunction) {
-  const scopes: string[] = res.locals.scopes ?? [];
-  if (res.locals.isDelegated && !scopes.includes(DelegationScope.DATA_ACCESS)) {
-    return checkIsOwner(req, res, next);
-  }
-  return checkItemAccess(req, res, next);
+function withDelegatedOwnerFallback(
+  check: (req: Request, res: Response, next: NextFunction) => unknown,
+) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const scopes: string[] = res.locals.scopes ?? [];
+    if (res.locals.isDelegated && !scopes.includes(DelegationScope.DATA_ACCESS)) {
+      return checkIsOwner(req, res, next);
+    }
+    return check(req, res, next);
+  };
 }
+
+/** Public/ACL check, or delegator ownership for delegations without `data-access`. */
+export const checkItemAccessOrDelegatedOwner = withDelegatedOwnerFallback(checkItemAccess);
+
+/** Public/databank-access check, or delegator ownership for delegations without `data-access`. */
+export const checkItemAccessWithDatabankAccessOrDelegatedOwner =
+  withDelegatedOwnerFallback(checkItemAccessWithDatabankAccess);
 
 export async function checkIsOwner(req: Request, res: Response, next: NextFunction) {
   const { databankId } = req.params;
