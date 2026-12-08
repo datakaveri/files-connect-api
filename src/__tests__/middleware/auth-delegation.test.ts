@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import { generateKeyPairSync } from 'crypto';
 import axios from 'axios';
 import { env } from '../../config/environment';
-import { authenticate, authorize, checkIsOwner, checkItemAccess, checkItemAccessOrDelegatedOwner, checkItemAccessWithDatabankAccess } from '../../middleware/auth';
+import { authenticate, authorize, checkIsOwner, checkItemAccess, checkItemAccessOrDelegatedOwner, checkItemAccessWithDatabankAccess, checkItemAccessWithDatabankAccessOrDelegatedOwner } from '../../middleware/auth';
 import { resolveDelegation } from '../../services/delegation-resolver';
 import { AuthorizationError, ServiceUnavailableError } from '../../core/errors';
 import { UserRole } from '../../core/types/auth';
@@ -51,6 +51,10 @@ app.get('/databanks/:databankId/list', authenticate,
 app.get('/databanks/:databankId/files', authenticate,
   authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT]),
   checkItemAccessOrDelegatedOwner, sendContext);
+// Mirrors POST /databanks/:databankId/files/download and GET /databanks/:databankId/download (ZIP).
+app.get('/databanks/:databankId/files/download', authenticate,
+  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT]),
+  checkItemAccessWithDatabankAccessOrDelegatedOwner, sendContext);
 // Mirrors POST /databanks/:databankId/files/preview.
 app.get('/databanks/:databankId/files/preview', authenticate,
   authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT]),
@@ -235,7 +239,30 @@ describe('delegated authentication and scope enforcement', () => {
     expect(response.status).toBe(403);
   });
 
-  it('still denies downloads to an own-asset-management-only delegation', async () => {
+  it('lets an own-asset-management delegation download files from a databank the delegator owns', async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'], scopes: ['own-asset-management'] });
+    mockedAxios.get.mockResolvedValueOnce(catalogueResponse(owner));
+    const response = await request(app).get('/databanks/bank/files/download').auth(token(['consumer']), { type: 'bearer' }).set('DID', owner);
+    expect(response.status).toBe(200);
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it("denies an own-asset-management delegation downloading from a databank the delegator doesn't own", async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'], scopes: ['own-asset-management'] });
+    mockedAxios.get.mockResolvedValueOnce({ ...catalogueResponse(actor),
+      data: { result: [{ ownerUserId: actor, accessPolicy: 'OPEN' }] } });
+    const response = await request(app).get('/databanks/bank/files/download').auth(token(), { type: 'bearer' }).set('DID', owner);
+    expect(response.status).toBe(403);
+  });
+
+  it('keeps the databank-access check for a data-access delegation downloading files', async () => {
+    mockedAxios.get.mockResolvedValueOnce({ ...catalogueResponse(actor),
+      data: { result: [{ ownerUserId: actor, accessPolicy: 'OPEN' }] } });
+    const response = await request(app).get('/databanks/bank/files/download').auth(token(), { type: 'bearer' }).set('DID', owner);
+    expect(response.status).toBe(200);
+  });
+
+  it('still denies data-access-only routes to an own-asset-management-only delegation', async () => {
     mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'], scopes: ['own-asset-management'] });
     const response = await request(app).get('/databanks/bank/read').auth(token(), { type: 'bearer' }).set('DID', owner);
     expect(response.status).toBe(403);
