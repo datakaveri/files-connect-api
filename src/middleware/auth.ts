@@ -777,7 +777,7 @@ export function checkDelegatedOwner(req: Request, res: Response, next: NextFunct
 }
 
 /**
- * Read check for routes that a delegated manager also needs, such as listing files after an upload.
+ * Read check for routes that a delegated manager also needs, such as listing or previewing files after an upload.
  * A delegated request without `data-access` (for example, `own-asset-management` only) must have a
  * delegator who owns the databank. Every other request uses the usual public/ACL check.
  */
