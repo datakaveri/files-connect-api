@@ -122,7 +122,8 @@ The first version uses the two scopes confirmed for this implementation:
 
 | Protected operation | Required delegated scope | Resource restriction |
 |---|---|---|
-| List, preview, download databank files; download ZIP; query access | `data-access` | OPEN access, or delegated ACL/owner access for non-public databanks |
+| List databank files | `data-access` or `own-asset-management` | With `data-access`: OPEN access, or delegated ACL/owner access for non-public databanks. With only `own-asset-management`: databank belongs to the delegator (so a manager can see what they uploaded) |
+| Preview, download databank files; download ZIP; query access | `data-access` | OPEN access, or delegated ACL/owner access for non-public databanks |
 | Initiate, complete or cancel uploads; delete files | `own-asset-management` | Databank belongs to the delegator |
 | Create/poll/update processing jobs | `own-asset-management` | Databank belongs to the delegator |
 | Upload an asset | `own-asset-management` | Stored under the delegator's asset namespace |
@@ -133,8 +134,9 @@ These scope checks apply to delegated requests independently of roles. A `provid
 `cos_admin` role in either the JWT or the response does not add permissions, with one exception:
 on asset downloads, a returned `cos_admin` role combined with the `asset-management` or
 `org-management` scope lifts the ownership restriction. The actor's own JWT roles never do.
-Empty scopes deny protected operations. A management-only delegation needs `data-access` as
-well to read/download files (asset downloads also accept `asset-management` or `org-management`).
+Empty scopes deny protected operations. A management-only delegation can list files in the
+delegator's own databanks, but needs `data-access` as well to preview or download them (asset
+downloads also accept `asset-management` or `org-management`).
 A new protected route without an explicit delegated scope mapping denies delegated requests by
 default. Apart from `asset-management` and `org-management` on asset downloads,
 organization/platform scopes are not enabled here.

@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import { generateKeyPairSync } from 'crypto';
 import axios from 'axios';
 import { env } from '../../config/environment';
-import { authenticate, authorize, checkIsOwner, checkItemAccess, checkItemAccessWithDatabankAccess } from '../../middleware/auth';
+import { authenticate, authorize, checkIsOwner, checkItemAccess, checkItemAccessOrDelegatedOwner, checkItemAccessWithDatabankAccess } from '../../middleware/auth';
 import { resolveDelegation } from '../../services/delegation-resolver';
 import { AuthorizationError, ServiceUnavailableError } from '../../core/errors';
 import { UserRole } from '../../core/types/auth';
@@ -47,6 +47,10 @@ app.get('/databanks/:databankId/read', authenticate,
   authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]), checkItemAccessWithDatabankAccess, sendContext);
 app.get('/databanks/:databankId/list', authenticate,
   authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]), checkItemAccess, sendContext);
+// Mirrors POST /databanks/:databankId/files (list files).
+app.get('/databanks/:databankId/files', authenticate,
+  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT]),
+  checkItemAccessOrDelegatedOwner, sendContext);
 app.get('/databanks/:databankId/unmapped', authenticate, authorize([UserRole.PROVIDER]), sendContext);
 app.get('/assets/admin', authenticate, authorize([UserRole.ADMIN]), sendContext);
 app.get('/databanks/:databankId/fallback', authorize([UserRole.PROVIDER], [DelegationScope.DATA_ACCESS]), sendContext);
@@ -172,6 +176,47 @@ describe('delegated authentication and scope enforcement', () => {
 
   it.each([{ scopes: [] }, { scopes: ['own-asset-management'] }])('denies reads without data-access, including on OPEN databanks (%j)', async ({ scopes }) => {
     mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'], scopes });
+    const response = await request(app).get('/databanks/bank/read').auth(token(), { type: 'bearer' }).set('DID', owner);
+    expect(response.status).toBe(403);
+    expect(mockedAxios.get).not.toHaveBeenCalled();
+  });
+
+  it('lets an own-asset-management delegation list files in a databank the delegator owns', async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'], scopes: ['own-asset-management'] });
+    mockedAxios.get.mockResolvedValueOnce(catalogueResponse(owner));
+    const response = await request(app).get('/databanks/bank/files').auth(token(['consumer']), { type: 'bearer' }).set('DID', owner);
+    expect(response.status).toBe(200);
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it("denies an own-asset-management delegation listing a databank the delegator doesn't own", async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'], scopes: ['own-asset-management'] });
+    mockedAxios.get.mockResolvedValueOnce({ ...catalogueResponse(actor),
+      data: { result: [{ ownerUserId: actor, accessPolicy: 'OPEN' }] } });
+    const response = await request(app).get('/databanks/bank/files').auth(token(), { type: 'bearer' }).set('DID', owner);
+    expect(response.status).toBe(403);
+  });
+
+  it('keeps the public/ACL check for a data-access delegation listing files', async () => {
+    mockedAxios.get.mockResolvedValueOnce(catalogueResponse(actor));
+    mockedAxios.post.mockResolvedValueOnce({ headers: { 'content-type': 'application/json' },
+      data: { type: 'dx:aclApd:success' } });
+    const response = await request(app).get('/databanks/bank/files').auth(token(), { type: 'bearer' }).set('DID', owner);
+    expect(response.status).toBe(200);
+    expect(mockedAxios.post).toHaveBeenCalledWith(expect.any(String), { itemId: 'bank' },
+      expect.objectContaining({ headers: expect.objectContaining({ DID: owner }) }));
+  });
+
+  it('denies listing files without data-access or own-asset-management', async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'], scopes: ['asset-management'] });
+    const response = await request(app).get('/databanks/bank/files').auth(token(), { type: 'bearer' }).set('DID', owner);
+    expect(response.status).toBe(403);
+    expect(response.body.error.message).toBe('Required delegated scope not found');
+    expect(mockedAxios.get).not.toHaveBeenCalled();
+  });
+
+  it('still denies previews and downloads to an own-asset-management-only delegation', async () => {
+    mockedResolve.mockResolvedValueOnce({ userId: owner, delegateeId: actor, roles: ['provider'], scopes: ['own-asset-management'] });
     const response = await request(app).get('/databanks/bank/read').auth(token(), { type: 'bearer' }).set('DID', owner);
     expect(response.status).toBe(403);
     expect(mockedAxios.get).not.toHaveBeenCalled();

@@ -34,7 +34,8 @@ import {
   checkItemAccessWithDatabankAccess,
   checkItemAccess, // Import new middleware
   checkIsOwner,
-  checkDelegatedOwner
+  checkDelegatedOwner,
+  checkItemAccessOrDelegatedOwner
 } from "../middleware/auth";
 import { validateBody, VALIDATED_BODY } from "../middleware/validation";
 import { asyncHandler } from "../middleware/async-handler";
@@ -83,13 +84,18 @@ export const databanksRoutes = Router();
 
 /**
  * POST /databanks/:databankId/files
- * List files in a databank directory
+ * List files in a databank directory.
+ * Delegated managers with only own-asset-management can list databanks the delegator owns,
+ * so they can see what they uploaded; reading file contents still needs data-access.
  */
 databanksRoutes.post(
   `/:databankId/${ApiPaths.DATABANK_FILES}`,
   authenticate,
-  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]),
-  checkItemAccess, // Use new middleware here
+  authorize(
+    [UserRole.PROVIDER, UserRole.CONSUMER],
+    [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT],
+  ),
+  checkItemAccessOrDelegatedOwner,
   validateBody(listObjectsSchema),
   asyncHandler(async (req: Request, res: Response) => {
     // Get validated data from request

@@ -28,7 +28,8 @@ For delegated requests, send the actor's bearer token and `DID: <delegator UUID>
 is enabled, authentication resolves the effective identity through gRPC and authorization uses
 the exact returned scopes instead of roles. Reads/downloads require `data-access`; writes and
 processing require `own-asset-management` plus delegator ownership. Delegated non-public listings
-and previews also run ACL/owner checks. Asset downloads also accept `asset-management` and
+and previews also run ACL/owner checks. Listing files also accepts `own-asset-management` alone,
+but only for databanks the delegator owns. Asset downloads also accept `asset-management` and
 `org-management`; only a `cos_admin` delegator with one of those scopes can download other users'
 assets, and every other delegation is limited to the delegator's own assets. Processing adds an owner check for delegated requests. See [the delegation walkthrough](../delegation.md)
 for the complete mapping, deployment settings, downstream requirements and audit identities.
