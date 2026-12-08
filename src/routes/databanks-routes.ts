@@ -32,7 +32,6 @@ import {
   authorize,
   databankAccess,
   checkItemAccessWithDatabankAccess,
-  checkItemAccess, // Import new middleware
   checkIsOwner,
   checkDelegatedOwner,
   checkItemAccessOrDelegatedOwner
@@ -353,8 +352,11 @@ databanksRoutes.post(
 databanksRoutes.post(
   `/:databankId/${ApiPaths.DATABANK_FILES}/preview`,
   authenticate,
-  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]),
-  checkItemAccess, // Use new middleware here
+  authorize(
+    [UserRole.PROVIDER, UserRole.CONSUMER],
+    [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT],
+  ),
+  checkItemAccessOrDelegatedOwner,
   validateBody(filePreviewSchema),
   asyncHandler(async (req: Request, res: Response) => {
     const databankId = req.params.databankId;

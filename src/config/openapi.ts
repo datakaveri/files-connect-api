@@ -556,7 +556,7 @@ registry.registerPath({
   path: '/databanks/{databankId}/files/preview',
   tags: ['Databanks'],
   summary: 'Generate preview for a specific file in a databank',
-  description: 'Returns a preview of a specific file in a databank.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+  description: 'Returns a preview of a specific file in a databank.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/ACL check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),

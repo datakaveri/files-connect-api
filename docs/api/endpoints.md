@@ -28,8 +28,8 @@ For delegated requests, send the actor's bearer token and `DID: <delegator UUID>
 is enabled, authentication resolves the effective identity through gRPC and authorization uses
 the exact returned scopes instead of roles. Reads/downloads require `data-access`; writes and
 processing require `own-asset-management` plus delegator ownership. Delegated non-public listings
-and previews also run ACL/owner checks. Listing files also accepts `own-asset-management` alone,
-but only for databanks the delegator owns. Asset downloads also accept `asset-management` and
+and previews also run ACL/owner checks. Listing and previewing files also accept `own-asset-management`
+alone, but only for databanks the delegator owns. Asset downloads also accept `asset-management` and
 `org-management`; only a `cos_admin` delegator with one of those scopes can download other users'
 assets, and every other delegation is limited to the delegator's own assets. Processing adds an owner check for delegated requests. See [the delegation walkthrough](../delegation.md)
 for the complete mapping, deployment settings, downstream requirements and audit identities.
@@ -53,7 +53,7 @@ All under `/v1/databanks/:databankId`.
 | POST | `.../files/download` | provider, consumer | authenticate → authorize → checkItemAccessWithDatabankAccess | Returns a presigned download URL. |
 | POST | `.../files/metadata` | — | **none (public)** | Size, lastModified, contentType, etag. |
 | POST | `.../files/delete` | provider, consumer **(owner only)** | authenticate → authorize → checkIsOwner | The owner check makes this effectively owner-only regardless of role. |
-| POST | `.../files/preview` | provider, consumer | authenticate → authorize → checkItemAccess | Supports CSV, JSON, GeoJSON, XML, XLSX and Parquet. |
+| POST | `.../files/preview` | provider, consumer | authenticate → authorize → checkItemAccessOrDelegatedOwner | Supports CSV, JSON, GeoJSON, XML, XLSX and Parquet. |
 
 ### Databank uploads
 
