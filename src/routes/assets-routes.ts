@@ -15,6 +15,8 @@ import { UserRole } from '../core/types/auth';
 import { DelegationScope } from '../core/types/delegation';
 import { v4 as uuidv4 } from 'uuid';
 import { fileUpload } from '../middleware/file-upload';
+import { env } from '../config/environment';
+import { getAssetDownloadRoles, isLimitedToOwnAssets } from '../core/utils/asset-download-access';
 
 // Create a logger for this module
 const logger = createLogger('AssetRoutes');
@@ -105,7 +107,7 @@ export function initAssetRoutes(s3Service: StorageServiceInterface) {
    */
   assetsRoutes.post(
     '/download',
-    authorize([UserRole.PROVIDER, UserRole.ADMIN], [DelegationScope.DATA_ACCESS]),
+    authorize(getAssetDownloadRoles(env.ASSET_DOWNLOAD_ACCESS), [DelegationScope.DATA_ACCESS]),
     validateBody(z.object({
       key: z.string().describe('Asset key'),
       expiresIn: z.number().optional().describe('Expiration time in seconds')
@@ -121,7 +123,7 @@ export function initAssetRoutes(s3Service: StorageServiceInterface) {
         // The key provided by the client doesn't include the 'assets/' prefix, so add it
         const fullKey = `assets/${key}`;
 
-        if (res.locals.isDelegated || !res.locals.isAdmin) {
+        if (isLimitedToOwnAssets(env.ASSET_DOWNLOAD_ACCESS, res.locals)) {
           if (res.locals.userId !== key.split('/')[0]) {
             throw new AuthorizationError('You are not authorized to access this asset');
           }

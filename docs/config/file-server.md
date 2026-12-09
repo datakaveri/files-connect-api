@@ -332,6 +332,18 @@ pod goes `CrashLoopBackOff` with the issues array in the first lines of the log.
 - **Default if omitted:** `true`
 - **Failure mode:** `false` → authenticated users bypass ACL checks and can reach other providers' databanks.
 
+### `ASSET_DOWNLOAD_ACCESS`
+
+- **Type / format:** one of `default`, `owner`, `admin`, `public`.
+- **Required:** no.
+- **Purpose:** who may get a download URL from `POST /assets/download` ([src/routes/assets-routes.ts](../../src/routes/assets-routes.ts)).
+  - `default` - providers and admins; non-admins only their own assets (behaviour before this flag).
+  - `owner` - every logged-in role, consumers included; non-admins only their own assets (key prefix = their user id). Use this when consumers must view files they uploaded, e.g. organisation documents of a pending request.
+  - `admin` - admins (`cos_admin`) only.
+  - `public` - any logged-in user can download any asset.
+- **Default if omitted:** `default`.
+- **Failure mode:** `public` exposes every uploaded file (e.g. organisation PAN cards) to every logged-in user. Delegated requests stay limited to the delegating user's own assets in every mode.
+
 ### Delegation configuration
 
 Delegation is opt-in and applies to protected requests with a `DID` header. Its schema is

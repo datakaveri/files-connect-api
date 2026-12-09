@@ -19,6 +19,7 @@ data:
   # ---- Auth ----
   AUTH_ENABLED: "true"      # NEVER "false" in a deployed environment
   AUTHZ_ENABLED: "true"
+  ASSET_DOWNLOAD_ACCESS: "default"   # default | owner | admin | public (see docs/config/file-server.md)
   KEYCLOAK_AUTH_URL: "https://idp.example.com/realms/example"
   KEYCLOAK_CLIENT_ID: "files-connect-client"
   DELEGATION_ENABLED: "false"

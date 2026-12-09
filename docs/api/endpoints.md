@@ -106,7 +106,7 @@ Base path `/v1/assets`; the router applies **authenticate** to every asset route
 | Method | Path | Roles | Auth checks | Notes |
 |---|---|---|---|---|
 | POST | `/v1/assets` | provider, consumer, cos_admin | authenticate → authorize | Upload a PDF or image (multipart/form-data). |
-| POST | `/v1/assets/download` | provider **(self-key)**, cos_admin | authenticate → authorize → in-handler owner check | Non-admins may only fetch assets whose key starts with their own `userId`. |
+| POST | `/v1/assets/download` | set by `ASSET_DOWNLOAD_ACCESS` (default: provider **(self-key)**, cos_admin) | authenticate → authorize → in-handler owner check | `default`/`owner`: non-admins may only fetch assets whose key starts with their own `userId` (`owner` also admits consumers). `admin`: cos_admin only. `public`: any logged-in user, any key. |
 
 ### Encryption (TANUH deployments only)
 

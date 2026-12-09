@@ -133,6 +133,15 @@ const envSchema = z
 			.transform((val) => val !== "false")
 			.default("true"),
 
+		// Who may get a download URL for an asset (POST /assets/download):
+		//   default - providers and admins; non-admins only their own assets (previous behaviour)
+		//   owner   - any logged-in role (incl. consumers); non-admins only their own assets
+		//   admin   - admins only
+		//   public  - any logged-in user, any asset
+		ASSET_DOWNLOAD_ACCESS: z
+			.enum(["default", "owner", "admin", "public"])
+			.default("default"),
+
 		// Logging configuration
 		LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 
