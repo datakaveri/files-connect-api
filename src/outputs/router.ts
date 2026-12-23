@@ -4,6 +4,10 @@ import { timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { Job, OutputError, OutputService, segment } from './service';
 const claims=z.object({outputId:segment,ownerId:segment,notebookName:segment,scope:z.literal('output:upload'),exp:z.number(),iat:z.number()});
+// Read-only credential for one approved output, handed to the publisher and used by the job that
+// copies the files into the owner's workspace volume. Its audience and scope differ from upload tokens.
+const deliveryClaims=z.object({outputId:segment,ownerId:segment,scope:z.literal('output:deliver'),exp:z.number(),iat:z.number()});
+const deliveryAudience='files-connect-output-delivery',deliveryIssuer='files-connect',deliverySeconds=3600;
 function sameToken(actual:string,expected:string){const a=Buffer.from(actual),b=Buffer.from(expected);return a.length===b.length&&timingSafeEqual(a,b);}
 export function outputRouter(service:OutputService,uploadKey:string,publishToken:string,sandboxToken:string,sharedUploadToken?:string,allowSharedUpload=false){
   const required=[uploadKey,publishToken,sandboxToken];
@@ -12,6 +16,14 @@ export function outputRouter(service:OutputService,uploadKey:string,publishToken
   const router=Router();
   const bearer=(req:any)=>{const auth=req.headers.authorization;if(!auth?.startsWith('Bearer '))throw new OutputError(401,'authentication_required');return auth.slice(7);};
   const fail=(res:any,e:unknown)=>{const status=e instanceof OutputError?e.status:e instanceof z.ZodError?400:503;const code=e instanceof OutputError?e.code:e instanceof z.ZodError?'invalid_request':'output_storage_unavailable';res.status(status).json({error:{code,message:code}});};
+  const deliveryJob=(req:any)=>{
+    const id=segment.parse(req.params.outputId),token=bearer(req);
+    try{
+      const c=deliveryClaims.parse(jwt.verify(token,uploadKey,{algorithms:['HS256'],audience:deliveryAudience,issuer:deliveryIssuer,maxAge:deliverySeconds}));
+      if(c.outputId!==id)throw new Error('scope');
+      return c;
+    }catch{throw new OutputError(403,'delivery_forbidden');}
+  };
   for(const operation of ['uploads','complete','publish'] as const){
     router.post(`/:outputId/${operation}`,async(req,res)=>{
       try {
@@ -34,6 +46,17 @@ export function outputRouter(service:OutputService,uploadKey:string,publishToken
       }catch(e){fail(res,e);}
     });
   }
+  router.post('/:outputId/authorize-delivery',async(req,res)=>{
+    try{
+      const id=segment.parse(req.params.outputId);
+      if(!sameToken(bearer(req),publishToken))throw new OutputError(403,'publication_forbidden');
+      const {ownerId,approvedFileIds}=await service.authorizeDelivery(id,req.body);
+      const deliveryToken=jwt.sign({outputId:id,ownerId,scope:'output:deliver'},uploadKey,{algorithm:'HS256',audience:deliveryAudience,issuer:deliveryIssuer,expiresIn:deliverySeconds});
+      res.json({success:true,data:{deliveryToken,approvedFileIds}});
+    }catch(e){fail(res,e);}
+  });
+  router.get('/:outputId/delivery',async(req,res)=>{try{const job=deliveryJob(req);res.json({success:true,data:await service.delivery(job.outputId,job.ownerId)});}catch(e){fail(res,e);}});
+  router.get('/:outputId/delivery/files/:fileId/download',async(req,res)=>{try{const job=deliveryJob(req);res.json({success:true,data:await service.downloadDelivery(job.outputId,job.ownerId,req.params.fileId)});}catch(e){fail(res,e);}});
   router.get('/internal/review/:outputId/files/:fileId/preview',async(req,res)=>{try{if(!sameToken(bearer(req),sandboxToken))throw new OutputError(403,'sandbox_forbidden');res.json({success:true,data:await service.previewReview(req.params.outputId,req.params.fileId)});}catch(e){fail(res,e);}});
   router.get('/internal/review/:outputId/files/:fileId/download',async(req,res)=>{try{if(!sameToken(bearer(req),sandboxToken))throw new OutputError(403,'sandbox_forbidden');res.json({success:true,data:await service.downloadReview(req.params.outputId,req.params.fileId)});}catch(e){fail(res,e);}});
   router.get('/internal/workspaces/:ownerId/files',async(req,res)=>{try{if(!sameToken(bearer(req),sandboxToken))throw new OutputError(403,'sandbox_forbidden');res.json({success:true,data:{files:await service.listWorkspace(req.params.ownerId)}});}catch(e){fail(res,e);}});

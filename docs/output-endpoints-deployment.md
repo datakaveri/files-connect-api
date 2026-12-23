@@ -84,6 +84,19 @@ Sandbox-only internal routes (all require `OUTPUT_SANDBOX_SERVICE_TOKEN`) are:
 - `GET /v1/outputs/internal/workspaces/{ownerId}/files/{fileId}/preview`
 - `GET /v1/outputs/internal/workspaces/{ownerId}/files/{fileId}/download`
 
+Workspace delivery replaces publication when Sandbox Connect puts approved files in the owner's
+shared workspace volume. Nothing is copied to the workspace databank:
+
+- `POST /v1/outputs/{outputId}/authorize-delivery` takes the publish request and token, runs the
+  same checks, and returns `approvedFileIds` and `deliveryToken`
+- `GET /v1/outputs/{outputId}/delivery` returns `reviewPrefix` and the completed `manifest`
+- `GET /v1/outputs/{outputId}/delivery/files/{fileId}/download` returns a five-minute signed URL
+
+`deliveryToken` is a one-hour HS256 JWT (issuer `files-connect`, audience
+`files-connect-output-delivery`, scope `output:deliver`) signed with `OUTPUT_UPLOAD_SIGNING_KEY`.
+It only authorizes the two reads above for that output. No new configuration is needed. The
+publish route is unchanged, so Sandbox Connect can switch back to it at any time.
+
 ## Upgrade and rollback
 
 Upgrade the existing `sandbox/files-connect-api-server` Deployment after the image is supplied.
