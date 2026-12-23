@@ -116,7 +116,10 @@ export function initAssetRoutes(s3Service: StorageServiceInterface) {
    */
   assetsRoutes.post(
     '/download',
-    authorize([UserRole.PROVIDER, UserRole.ADMIN], [DelegationScope.DATA_ACCESS]),
+    authorize(
+      [UserRole.PROVIDER, UserRole.CONSUMER, UserRole.ADMIN],
+      [DelegationScope.DATA_ACCESS, DelegationScope.ASSET_MANAGEMENT, DelegationScope.ORG_MANAGEMENT],
+    ),
     validateBody(z.object({
       key: z.string().describe('Asset key'),
       expiresIn: z.number().optional().describe('Expiration time in seconds')
@@ -132,10 +135,19 @@ export function initAssetRoutes(s3Service: StorageServiceInterface) {
         // The key provided by the client doesn't include the 'assets/' prefix, so add it
         const fullKey = `${AssetPrefixes.PRIVATE}/${key}`;
 
-        if (res.locals.isDelegated || !res.locals.isAdmin) {
-          if (res.locals.userId !== key.split('/')[0]) {
-            throw new AuthorizationError('You are not authorized to access this asset');
-          }
+        // Admins may read any asset, e.g. to review documents attached to organisation requests.
+        // A delegated request counts as admin only when the delegator is cos_admin and the
+        // delegation grants asset-management or org-management; every other caller is limited
+        // to its own assets.
+        const scopes: string[] = res.locals.scopes ?? [];
+        const canReadAnyAsset = res.locals.isAdmin === true && (
+          !res.locals.isDelegated
+          || scopes.includes(DelegationScope.ASSET_MANAGEMENT)
+          || scopes.includes(DelegationScope.ORG_MANAGEMENT)
+        );
+
+        if (!canReadAnyAsset && res.locals.userId !== key.split('/')[0]) {
+          throw new AuthorizationError('You are not authorized to access this asset');
         }
 
         // Check if the asset exists first

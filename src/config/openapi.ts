@@ -362,7 +362,7 @@ registry.registerPath({
   tags: ['Databanks'],
   summary: 'List files in a databank directory',
   description:
-    'Returns a list of files and directories in the specified databank directory.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+    'Returns a list of files and directories in the specified databank directory.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/ACL check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),
@@ -419,7 +419,7 @@ registry.registerPath({
   tags: ['Databanks'],
   summary: 'Download a specific file from a databank',
   description:
-    'Returns a specific file or generates a presigned URL for download.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+    'Returns a specific file or generates a presigned URL for download.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/databank-access check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),
@@ -556,7 +556,7 @@ registry.registerPath({
   path: '/databanks/{databankId}/files/preview',
   tags: ['Databanks'],
   summary: 'Generate preview for a specific file in a databank',
-  description: 'Returns a preview of a specific file in a databank.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+  description: 'Returns a preview of a specific file in a databank.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/ACL check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),
@@ -823,7 +823,7 @@ registry.registerPath({
   path: '/assets/download',
   tags: ['Assets'],
   summary: 'Get a presigned URL for an asset',
-  description: 'Returns a presigned URL for downloading an asset.\n\n**Access Control:**\n- Allowed Roles: `provider`, `cos_admin`',
+  description: 'Returns a presigned URL for downloading an asset.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`, `cos_admin`\n- Non-admin callers can only download assets under their own user ID; `cos_admin` can download any asset.\n- Delegated requests (`DID` header) need the `data-access`, `asset-management` or `org-management` scope. Only a `cos_admin` delegator with `asset-management` or `org-management` can download other users\' assets; all other delegations are limited to the delegator\'s own assets.',
   request: {
     body: {
       content: {
@@ -1004,7 +1004,7 @@ registry.registerPath({
   path: '/databanks/{databankId}/download',
   tags: ['Databanks'],
   summary: 'Get download URL for databank',
-  description: 'Returns a presigned URL for downloading the databank zip file.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+  description: 'Returns a presigned URL for downloading the databank zip file.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/databank-access check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),

@@ -7,6 +7,7 @@ import { createAuthService } from '../services/auth-service';
 import { ApplicationError, AuthenticationError, AuthorizationError } from '../core/errors';
 import { createLogger } from '../core/utils/logger';
 import { UserRole } from '../core/types/auth';
+import { DelegationScope } from '../core/types/delegation';
 import axios from 'axios';
 import { env } from '../config/environment';
 import {
@@ -774,6 +775,31 @@ export function flexibleAuthMiddleware(allowedRoles: UserRole[]) {
 export function checkDelegatedOwner(req: Request, res: Response, next: NextFunction) {
   return res.locals.isDelegated ? checkIsOwner(req, res, next) : next();
 }
+
+/**
+ * Wraps a read check for routes that a delegated manager also needs, such as listing, previewing or
+ * downloading files they uploaded. A delegated request without `data-access` (for example,
+ * `own-asset-management` only) must have a delegator who owns the databank. Every other request
+ * runs the wrapped check.
+ */
+function withDelegatedOwnerFallback(
+  check: (req: Request, res: Response, next: NextFunction) => unknown,
+) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const scopes: string[] = res.locals.scopes ?? [];
+    if (res.locals.isDelegated && !scopes.includes(DelegationScope.DATA_ACCESS)) {
+      return checkIsOwner(req, res, next);
+    }
+    return check(req, res, next);
+  };
+}
+
+/** Public/ACL check, or delegator ownership for delegations without `data-access`. */
+export const checkItemAccessOrDelegatedOwner = withDelegatedOwnerFallback(checkItemAccess);
+
+/** Public/databank-access check, or delegator ownership for delegations without `data-access`. */
+export const checkItemAccessWithDatabankAccessOrDelegatedOwner =
+  withDelegatedOwnerFallback(checkItemAccessWithDatabankAccess);
 
 export async function checkIsOwner(req: Request, res: Response, next: NextFunction) {
   const { databankId } = req.params;

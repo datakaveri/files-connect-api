@@ -122,18 +122,25 @@ The first version uses the two scopes confirmed for this implementation:
 
 | Protected operation | Required delegated scope | Resource restriction |
 |---|---|---|
-| List, preview, download databank files; download ZIP; query access | `data-access` | OPEN access, or delegated ACL/owner access for non-public databanks |
+| List, preview or download databank files; download ZIP | `data-access` or `own-asset-management` | With `data-access`: OPEN access, or delegated ACL/owner access for non-public databanks. With only `own-asset-management`: databank belongs to the delegator (so a manager can work with what they uploaded) |
+| Query access | `data-access` | OPEN access, or delegated ACL/owner access for non-public databanks |
 | Initiate, complete or cancel uploads; delete files | `own-asset-management` | Databank belongs to the delegator |
 | Create/poll/update processing jobs | `own-asset-management` | Databank belongs to the delegator |
 | Upload an asset | `own-asset-management` | Stored under the delegator's asset namespace |
-| Download an asset | `data-access` | Asset belongs to the delegator, including when returned roles contain `cos_admin` |
+| Download an asset | `data-access`, `asset-management` or `org-management` | Asset belongs to the delegator. Exception: a delegator with the `cos_admin` role and the `asset-management` or `org-management` scope can download any asset (for example, to review documents on organisation requests) |
 | Fetch the encryption public key | `own-asset-management` | Platform key, when the encryption feature is enabled |
 
 These scope checks apply to delegated requests independently of roles. A `provider` or
-`cos_admin` role in either the JWT or the response does not add permissions. Empty scopes
-deny protected operations. A management-only delegation needs `data-access` as well to
-read/download files. A new protected route without an explicit delegated scope mapping
-denies delegated requests by default. Organization/platform scopes are not enabled here.
+`cos_admin` role in either the JWT or the response does not add permissions, with one exception:
+on asset downloads, a returned `cos_admin` role combined with the `asset-management` or
+`org-management` scope lifts the ownership restriction. The actor's own JWT roles never do.
+Empty scopes deny protected operations. A management-only delegation can list, preview and
+download files in the delegator's own databanks. It needs `data-access` for query access and for
+databanks the delegator doesn't own (asset downloads also accept `asset-management` or
+`org-management`).
+A new protected route without an explicit delegated scope mapping denies delegated requests by
+default. Apart from `asset-management` and `org-management` on asset downloads,
+organization/platform scopes are not enabled here.
 
 Existing public metadata and report-download endpoints remain public; they do not run the
 delegation middleware. The missing-upload-ID endpoint only returns a validation error.
@@ -203,8 +210,9 @@ reports this dependency failure as HTTP `503`. Obtaining a token with HTTP `200`
 does not prove a gRPC call will be accepted. Verify an actual delegation RPC as well.
 
 The service scope `grpc:controlplane` lets the file server contact the control plane.
-The delegation scopes `data-access` and `own-asset-management` determine what the person
-can do with files. They are separate permissions from separate stages of the request.
+The delegation scopes `data-access`, `own-asset-management`, `asset-management` and
+`org-management` determine what the person can do with files. They are separate permissions
+from separate stages of the request.
 
 The setup above changes Keycloak and control-plane configuration outside this repository.
 The file server's `.env` and ConfigMap cannot add an audience mapper, default scope or
