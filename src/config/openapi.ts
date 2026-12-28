@@ -362,7 +362,7 @@ registry.registerPath({
   tags: ['Databanks'],
   summary: 'List files in a databank directory',
   description:
-    'Returns a list of files and directories in the specified databank directory.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+    'Returns a list of files and directories in the specified databank directory.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/ACL check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),
@@ -419,7 +419,7 @@ registry.registerPath({
   tags: ['Databanks'],
   summary: 'Download a specific file from a databank',
   description:
-    'Returns a specific file or generates a presigned URL for download.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+    'Returns a specific file or generates a presigned URL for download.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/databank-access check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),
@@ -556,7 +556,7 @@ registry.registerPath({
   path: '/databanks/{databankId}/files/preview',
   tags: ['Databanks'],
   summary: 'Generate preview for a specific file in a databank',
-  description: 'Returns a preview of a specific file in a databank.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+  description: 'Returns a preview of a specific file in a databank.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/ACL check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),
@@ -823,7 +823,7 @@ registry.registerPath({
   path: '/assets/download',
   tags: ['Assets'],
   summary: 'Get a presigned URL for an asset',
-  description: 'Returns a presigned URL for downloading an asset.\n\n**Access Control:**\n- Allowed Roles: `provider`, `cos_admin`',
+  description: 'Returns a presigned URL for downloading an asset.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`, `cos_admin`\n- Non-admin callers can only download assets under their own user ID; `cos_admin` can download any asset.\n- Delegated requests (`DID` header) need the `data-access`, `asset-management` or `org-management` scope. Only a `cos_admin` delegator with `asset-management` or `org-management` can download other users\' assets; all other delegations are limited to the delegator\'s own assets.',
   request: {
     body: {
       content: {
@@ -857,6 +857,89 @@ registry.registerPath({
     },
     404: {
       description: 'Asset not found',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+// Register Public Asset Routes
+registry.registerPath({
+  method: 'post',
+  path: '/public_assets',
+  tags: ['Public Assets'],
+  summary: 'Upload a public asset (multipart/form-data)',
+  description:
+    'Uploads a PDF or image to `public_assets/{userId}/` and returns its key. **Anyone with the key can read the file without a token** via `GET /public_assets/{userId}/{filename}`; use `POST /assets` for files that must stay private. Same file types and 10MB limit as `POST /assets`.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`, `cos_admin`',
+  request: {
+    body: {
+      content: {
+        'multipart/form-data': {
+          schema: z.object({
+            file: z.any().describe('File to upload'),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: 'Public asset uploaded successfully',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              key: z.string().describe('Key of the uploaded asset, in the form `{userId}/{filename}`'),
+              originalname: z.string().describe('Original filename'),
+              size: z.number().describe('File size in bytes'),
+              contentType: z.string().describe('Content type of the file'),
+            }),
+          ),
+        },
+      },
+    },
+    400: {
+      description: 'Invalid request',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/public_assets/{userId}/{filename}',
+  tags: ['Public Assets'],
+  summary: 'Read a public asset (no authentication)',
+  description:
+    'Streams a file stored under `public_assets/{userId}/{filename}`. No `Authorization` header is required. Only the `public_assets/` prefix is reachable; path segments containing `/`, `\\`, `..` or control characters are rejected. Suitable for use directly as an `<img src>`.\n\n**Access Control:**\n- Public (no token)',
+  security: [],
+  request: {
+    params: z.object({
+      userId: z.string().describe('Owner segment of the key returned by `POST /public_assets`'),
+      filename: z.string().describe('Filename segment of the key returned by `POST /public_assets`'),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'The file contents, with its stored Content-Type',
+    },
+    400: {
+      description: 'Invalid public asset key',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    404: {
+      description: 'Public asset not found',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,
@@ -921,7 +1004,7 @@ registry.registerPath({
   path: '/databanks/{databankId}/download',
   tags: ['Databanks'],
   summary: 'Get download URL for databank',
-  description: 'Returns a presigned URL for downloading the databank zip file.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`',
+  description: 'Returns a presigned URL for downloading the databank zip file.\n\n**Access Control:**\n- Allowed Roles: `provider`, `consumer`\n- Delegated requests (`DID` header) need `data-access` or `own-asset-management`. With `data-access`, the usual public/databank-access check applies. With only `own-asset-management`, the delegator must own the databank.',
   request: {
     params: z.object({
       databankId: z.string().describe('Databank ID'),
