@@ -32,10 +32,9 @@ import {
   authorize,
   databankAccess,
   checkItemAccessWithDatabankAccess,
+  checkItemAccess, // Import new middleware
   checkIsOwner,
-  checkDelegatedOwner,
-  checkItemAccessOrDelegatedOwner,
-  checkItemAccessWithDatabankAccessOrDelegatedOwner
+  checkDelegatedOwner
 } from "../middleware/auth";
 import { validateBody, VALIDATED_BODY } from "../middleware/validation";
 import { asyncHandler } from "../middleware/async-handler";
@@ -84,18 +83,13 @@ export const databanksRoutes = Router();
 
 /**
  * POST /databanks/:databankId/files
- * List files in a databank directory.
- * Delegated managers with only own-asset-management can list databanks the delegator owns,
- * so they can see what they uploaded; reading file contents still needs data-access.
+ * List files in a databank directory
  */
 databanksRoutes.post(
   `/:databankId/${ApiPaths.DATABANK_FILES}`,
   authenticate,
-  authorize(
-    [UserRole.PROVIDER, UserRole.CONSUMER],
-    [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT],
-  ),
-  checkItemAccessOrDelegatedOwner,
+  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]),
+  checkItemAccess, // Use new middleware here
   validateBody(listObjectsSchema),
   asyncHandler(async (req: Request, res: Response) => {
     // Get validated data from request
@@ -146,11 +140,8 @@ databanksRoutes.post(
 databanksRoutes.post(
   `/:databankId/${ApiPaths.DATABANK_FILES}/download`,
   authenticate,
-  authorize(
-    [UserRole.PROVIDER, UserRole.CONSUMER],
-    [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT],
-  ),
-  checkItemAccessWithDatabankAccessOrDelegatedOwner,
+  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]),
+  checkItemAccessWithDatabankAccess, // Use new middleware 
   validateBody(getObjectSchema),
   asyncHandler(async (req: Request, res: Response) => {
     const databankId = req.params.databankId;
@@ -356,11 +347,8 @@ databanksRoutes.post(
 databanksRoutes.post(
   `/:databankId/${ApiPaths.DATABANK_FILES}/preview`,
   authenticate,
-  authorize(
-    [UserRole.PROVIDER, UserRole.CONSUMER],
-    [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT],
-  ),
-  checkItemAccessOrDelegatedOwner,
+  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]),
+  checkItemAccess, // Use new middleware here
   validateBody(filePreviewSchema),
   asyncHandler(async (req: Request, res: Response) => {
     const databankId = req.params.databankId;
@@ -903,11 +891,8 @@ databanksRoutes.get(
 databanksRoutes.get(
   `/:databankId/${ApiPaths.DATABANK_DOWNLOAD}`,
   authenticate,
-  authorize(
-    [UserRole.PROVIDER, UserRole.CONSUMER],
-    [DelegationScope.DATA_ACCESS, DelegationScope.OWN_ASSET_MANAGEMENT],
-  ),
-  checkItemAccessWithDatabankAccessOrDelegatedOwner,
+  authorize([UserRole.PROVIDER, UserRole.CONSUMER], [DelegationScope.DATA_ACCESS]),
+  checkItemAccessWithDatabankAccess, // Use new middleware here
   asyncHandler(async (req: Request, res: Response) => {
     const databankId = req.params.databankId;
     
