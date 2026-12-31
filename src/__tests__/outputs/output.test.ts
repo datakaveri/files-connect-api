@@ -110,3 +110,54 @@ test('shared demo uploader token is opt-in and derives identity from the exact r
  expect((await enabled.post('uploads',enabled.body,shared)).status).toBe(200);
  expect((await request(enabled.app).post('/v1/outputs/run-1/uploads').set('Authorization','Bearer '+shared).send({...enabled.body,reviewPrefix:'nha-review/users/owner/sandboxes/notebook/outputs/other/'})).status).toBe(403);
 });
+async function approvedOutput(){
+ const x=setup();
+ await x.post('uploads');
+ x.store.objects.set('review/'+x.file.objectKey,{bytes:x.bytes,etag:'v1',contentType:'text/csv'});
+ const approval={...x.body,outputId:x.job.outputId,ownerId:x.job.ownerId,reviewDatabankId:'review',workspaceDatabankId:'workspace',reviewManifestKey:x.body.reviewPrefix+'manifest.json',workspacePrefix:x.service.workspace(x.job)};
+ const get=(path:string,t?:string)=>{const r=request(x.app).get('/v1/outputs/'+path);return t?r.set('Authorization','Bearer '+t):r;};
+ return {...x,approval,get};
+}
+test('delivery authorization copies nothing and returns a token that only reads that output',async()=>{
+ const x=await approvedOutput();
+ expect((await x.post('authorize-delivery',x.approval,publisher)).status).toBe(409);
+ await x.post('complete');
+ for(const wrong of [x.token,sandbox,shared])expect((await x.post('authorize-delivery',x.approval,wrong)).status).toBe(403);
+ expect((await x.post('authorize-delivery',{...x.approval,ownerId:'other'},publisher)).status).toBe(403);
+ const authorized=await x.post('authorize-delivery',x.approval,publisher);
+ expect(authorized.status).toBe(200);
+ expect(authorized.body.data.approvedFileIds).toEqual([x.file.fileId]);
+ const token=authorized.body.data.deliveryToken;
+ // The user area of the file server stays empty.
+ expect([...x.store.objects.keys()].filter(key=>key.startsWith('workspace/'))).toEqual([]);
+ expect((await x.get('internal/workspaces/owner/files',sandbox)).body.data.files).toEqual([]);
+
+ expect((await x.get('run-1/delivery')).status).toBe(401);
+ for(const wrong of [x.token,publisher,sandbox,shared])expect((await x.get('run-1/delivery',wrong)).status).toBe(403);
+ expect((await x.get('run-1/delivery',token)).body.data).toEqual({reviewPrefix:x.body.reviewPrefix,manifest:{files:[x.file]}});
+ const file='run-1/delivery/files/'+x.file.fileId+'/download';
+ expect((await x.get(file,token)).body.data.url).toBe('https://storage.example/review/'+x.file.objectKey);
+ expect((await x.get(file.replace(x.file.fileId,'a'.repeat(64)),token)).status).toBe(404);
+ // The token cannot reach another output, upload, approve, or use the internal routes.
+ expect((await x.get('run-2/delivery',token)).status).toBe(403);
+ for(const operation of ['uploads','publish','authorize-delivery'])expect((await x.post(operation,x.approval,token)).status).toBe(403);
+ expect((await x.get('internal/workspaces/owner/files',token)).status).toBe(403);
+});
+test('publication does not return a delivery token',async()=>{
+ const x=await approvedOutput();await x.post('complete');
+ const published=await x.post('publish',x.approval,publisher);
+ expect(published.status).toBe(200);
+ expect(Object.keys(published.body.data).sort()).toEqual(['approvedFileIds','workspaceManifestKey','workspacePrefix']);
+});
+test('delivery rejects expired tokens, foreign owners, incomplete outputs and altered manifests',async()=>{
+ const x=await approvedOutput();
+ const sign=(claims:object={},expiresIn:number=60)=>jwt.sign({outputId:'run-1',ownerId:'owner',scope:'output:deliver',...claims},key,{algorithm:'HS256',issuer:'files-connect',audience:'files-connect-output-delivery',expiresIn});
+ expect((await x.get('run-1/delivery',sign())).body.error.code).toBe('output_not_complete');
+ await x.post('complete');
+ expect((await x.get('run-1/delivery',sign())).status).toBe(200);
+ expect((await x.get('run-1/delivery',sign({},-1))).status).toBe(403);
+ expect((await x.get('run-1/delivery',sign({ownerId:'other'}))).status).toBe(403);
+ expect((await x.get('run-1/delivery',sign({scope:'output:upload'}))).status).toBe(403);
+ x.store.objects.set('review/'+x.body.reviewPrefix+'manifest.json',{bytes:Buffer.from('{"files":[]}'),etag:'v1',contentType:'application/json'});
+ expect((await x.get('run-1/delivery',sign())).status).toBe(409);
+});

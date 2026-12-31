@@ -98,13 +98,18 @@ export class OutputService {
     await this.marker(this.physical(this.config.reviewDatabankId,reviewManifestKey),manifest);
     return {reviewManifestKey,manifest};
   }
-  async publish(id: string, body: unknown) {
+  // Checks an approval request from the publisher against the trusted job and completed review manifest.
+  private async approved(id: string, body: unknown) {
     const input=z.object({outputId:z.string(),ownerId:z.string(),reviewDatabankId:z.string(),workspaceDatabankId:z.string(),reviewPrefix:z.string(),reviewManifestKey:z.string(),workspacePrefix:z.string(),files:z.array(fileSchema)}).strict().parse(body);
     const {job,manifest}=await this.job(id);
     if(input.outputId!==id||input.ownerId!==job.ownerId||input.reviewDatabankId!==this.config.reviewDatabankId||input.workspaceDatabankId!==this.config.workspaceDatabankId||input.workspacePrefix!==this.workspace(job)||input.reviewManifestKey!==this.review(job)+'manifest.json') throw new OutputError(403,'publication_scope_mismatch');
     this.same(this.validate(job,{reviewPrefix:input.reviewPrefix,files:input.files}),manifest);
     const review=await this.store.read(this.physical(this.config.reviewDatabankId,input.reviewManifestKey),this.config.maxManifestBytes);
     if(!review) throw new OutputError(409,'output_not_complete');this.same(JSON.parse(review.bytes.toString()),manifest);
+    return {job,manifest};
+  }
+  async publish(id: string, body: unknown) {
+    const {job,manifest}=await this.approved(id,body);
     const workspacePrefix=this.workspace(job);
     const destination:Manifest={files:[]};
     for(const f of manifest.files) {
@@ -118,6 +123,28 @@ export class OutputService {
     const workspaceManifestKey=workspacePrefix+'manifest.json';
     await this.marker(this.physical(this.config.workspaceDatabankId,workspaceManifestKey),destination);
     return {workspacePrefix,workspaceManifestKey,approvedFileIds:manifest.files.map(f=>f.fileId)};
+  }
+  // Workspace delivery replaces publish(): nothing is copied in storage. The approved files are
+  // read from the review area and written to the owner's shared workspace volume by the caller.
+  async authorizeDelivery(id: string, body: unknown) {
+    const {job,manifest}=await this.approved(id,body);
+    return {ownerId:job.ownerId,approvedFileIds:manifest.files.map(f=>f.fileId)};
+  }
+  private async deliverable(id:string,ownerId:string){
+    const record=await this.completed(segment.parse(id));
+    if(record.job.ownerId!==ownerId)throw new OutputError(403,'delivery_forbidden');
+    return record;
+  }
+  async delivery(id:string,ownerId:string){
+    const {job,manifest}=await this.deliverable(id,ownerId);
+    return {reviewPrefix:this.review(job),manifest};
+  }
+  // The receiver verifies size and checksum, so the object is not read here.
+  async downloadDelivery(id:string,ownerId:string,fileId:string){
+    const wanted=z.string().regex(/^[a-f0-9]{64}$/).parse(fileId),{manifest}=await this.deliverable(id,ownerId);
+    const file=manifest.files.find(item=>item.fileId===wanted);
+    if(!file)throw new OutputError(404,'file_not_found');
+    return this.store.download(this.physical(this.config.reviewDatabankId,file.objectKey));
   }
   private async completed(id:string){
     const record=await this.job(id),manifestKey=this.physical(this.config.reviewDatabankId,this.review(record.job)+'manifest.json');
