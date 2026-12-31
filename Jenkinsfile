@@ -1,9 +1,10 @@
 pipeline {
   environment {
-    devRegistryApi = 'ghcr.io/datakaveri/files-connect-api'
-    devRegistryReport = 'ghcr.io/datakaveri/files-connect-api-report-worker'
-    devRegistryZip = 'ghcr.io/datakaveri/files-connect-api-zip-worker'
-    registryUri = 'https://ghcr.io'
+    imageRegistry = 'ghcr.io'
+    imageRepositoryApi = 'datakaveri/files-connect-api'
+    imageRepositoryReport = 'datakaveri/files-connect-api-report-worker'
+    imageRepositoryZip = 'datakaveri/files-connect-api-zip-worker'
+    registryUri = "https://${imageRegistry}"
     registryCredential = 'datakaveri-ghcr'
     GIT_HASH = GIT_COMMIT.take(7)
   }
@@ -93,13 +94,13 @@ pipeline {
               echo 'Pulled - ' + env.GIT_BRANCH
 
               if (env.API_CHANGED == 'true') {
-                apiImage = docker.build(devRegistryApi, "-f ./infra/Dockerfile .")
+                apiImage = docker.build("${imageRegistry}/${imageRepositoryApi}", "-f ./infra/Dockerfile .")
               }
               if (env.REPORT_CHANGED == 'true') {
-                reportImage = docker.build(devRegistryReport, "-f ./workers/report-worker/Dockerfile.worker ./workers/report-worker")
+                reportImage = docker.build("${imageRegistry}/${imageRepositoryReport}", "-f ./workers/report-worker/Dockerfile.worker ./workers/report-worker")
               }
               if (env.ZIP_CHANGED == 'true') {
-                zipImage = docker.build(devRegistryZip, "-f ./workers/zip-worker/Dockerfile ./workers/zip-worker")
+                zipImage = docker.build("${imageRegistry}/${imageRepositoryZip}", "-f ./workers/zip-worker/Dockerfile ./workers/zip-worker")
               }
             }
           }
@@ -181,13 +182,13 @@ pipeline {
                 script {
                   def helmSetFlags = ''
                   if (env.API_CHANGED == 'true') {
-                    helmSetFlags += " --set image.registry=ghcr.io --set image.repository=${devRegistryApi} --set image.tag=${env.IMAGE_TAG}"
+                    helmSetFlags += " --set image.registry=${imageRegistry} --set image.repository=${imageRepositoryApi} --set image.tag=${env.IMAGE_TAG}"
                   }
                   if (env.REPORT_CHANGED == 'true') {
-                    helmSetFlags += " --set workers.report-worker.image.repository=${devRegistryReport} --set workers.report-worker.image.tag=${env.IMAGE_TAG}"
+                    helmSetFlags += " --set workers.report-worker.image.registry=${imageRegistry} --set workers.report-worker.image.repository=${imageRepositoryReport} --set workers.report-worker.image.tag=${env.IMAGE_TAG}"
                   }
                   if (env.ZIP_CHANGED == 'true') {
-                    helmSetFlags += " --set workers.zip-worker.image.repository=${devRegistryZip} --set workers.zip-worker.image.tag=${env.IMAGE_TAG}"
+                    helmSetFlags += " --set workers.zip-worker.image.registry=${imageRegistry} --set workers.zip-worker.image.repository=${imageRepositoryZip} --set workers.zip-worker.image.tag=${env.IMAGE_TAG}"
                   }
                   sh "ssh ubuntu@dev-eks 'cd v2-deployments/iudx/iudx-installer/K8s-deployment/Charts/file-connect-api && helm upgrade files-connect-api . -n files-connect-api --rollback-on-failure --timeout 5m --reuse-values${helmSetFlags}'"
                 }
